@@ -637,7 +637,46 @@ __define('mcp', () => {
 const { errorResponse, resultResponse } = __require('jsonrpc');
 const { isToolNameAllowed, validateToolCall } = __require('policy');
 const { redactSecrets } = __require('redact');
+const protocolVersionKey = 'io.modelcontextprotocol/protocolVersion';
+const clientCapabilitiesKey = 'io.modelcontextprotocol/clientCapabilities';
+const serverInfoKey = 'io.modelcontextprotocol/serverInfo';
+const legacyProtocolVersions = [
+    '2025-11-25',
+    '2025-06-18',
+    '2025-03-26',
+    '2024-11-05',
+    '2024-10-07'
+];
 const isRecord = (value)=>typeof value === 'object' && value !== null && !Array.isArray(value);
+const hasModernMeta = (request)=>isRecord(request.params) && Object.prototype.hasOwnProperty.call(request.params, '_meta');
+const modernEnvelopeError = (request, options)=>{
+    const id = request.id ?? null;
+    if (!isRecord(request.params)) {
+        return errorResponse(id, -32602, 'Invalid params');
+    }
+    const meta = request.params._meta;
+    if (!isRecord(meta) || typeof meta[protocolVersionKey] !== 'string' || !isRecord(meta[clientCapabilitiesKey])) {
+        return errorResponse(id, -32602, 'Invalid params');
+    }
+    if (meta[protocolVersionKey] !== options.protocolVersion) {
+        return errorResponse(id, -32022, 'Unsupported protocol version');
+    }
+    return null;
+};
+const completeResult = (options, result, cacheable = false)=>({
+        ...result,
+        resultType: 'complete',
+        ...cacheable ? {
+            ttlMs: 0,
+            cacheScope: 'private'
+        } : {},
+        _meta: {
+            [serverInfoKey]: {
+                name: 'colab_api',
+                version: options.serverVersion
+            }
+        }
+    });
 const upstreamError = (id)=>errorResponse(id, -32603, 'Upstream request failed');
 const forward = async (request, options)=>{
     const id = request.id ?? null;
@@ -676,12 +715,55 @@ const forward = async (request, options)=>{
         result: payload.result
     };
 };
-const handleToolsList = async (request, options)=>{
+const handleDiscover = (request, options)=>{
     const id = request.id ?? null;
-    if (request.params !== undefined && (!isRecord(request.params) || Object.keys(request.params).length > 0)) {
+    if (!hasModernMeta(request)) {
         return errorResponse(id, -32602, 'Invalid params');
     }
-    const forwarded = await forward(request, options);
+    const envelopeError = modernEnvelopeError(request, options);
+    if (envelopeError !== null) {
+        return envelopeError;
+    }
+    if (!isRecord(request.params) || Object.keys(request.params).some((key)=>key !== '_meta')) {
+        return errorResponse(id, -32602, 'Invalid params');
+    }
+    return resultResponse(id, completeResult(options, {
+        supportedVersions: [
+            ...new Set([
+                options.protocolVersion,
+                ...legacyProtocolVersions
+            ])
+        ],
+        capabilities: {
+            tools: {
+                listChanged: false
+            }
+        }
+    }, true));
+};
+const handleToolsList = async (request, options)=>{
+    const id = request.id ?? null;
+    const modern = hasModernMeta(request);
+    if (modern) {
+        const envelopeError = modernEnvelopeError(request, options);
+        if (envelopeError !== null) {
+            return envelopeError;
+        }
+    }
+    if (request.params !== undefined) {
+        if (!isRecord(request.params)) {
+            return errorResponse(id, -32602, 'Invalid params');
+        }
+        const keys = Object.keys(request.params);
+        if (modern ? keys.some((key)=>key !== '_meta') : keys.length > 0) {
+            return errorResponse(id, -32602, 'Invalid params');
+        }
+    }
+    const forwardRequest = modern ? {
+        ...request,
+        params: {}
+    } : request;
+    const forwarded = await forward(forwardRequest, options);
     if (!forwarded.ok) {
         return forwarded.response;
     }
@@ -698,15 +780,23 @@ const handleToolsList = async (request, options)=>{
                 tools.push(redactSecrets(tool));
             }
         }
-        return resultResponse(id, {
+        const result = {
             tools
-        });
+        };
+        return resultResponse(id, modern ? completeResult(options, result, true) : result);
     } catch  {
         return upstreamError(id);
     }
 };
 const handleToolsCall = async (request, options)=>{
     const id = request.id ?? null;
+    const modern = hasModernMeta(request);
+    if (modern) {
+        const envelopeError = modernEnvelopeError(request, options);
+        if (envelopeError !== null) {
+            return envelopeError;
+        }
+    }
     if (!isRecord(request.params) || typeof request.params.name !== 'string') {
         return errorResponse(id, -32602, 'Invalid params');
     }
@@ -729,7 +819,17 @@ const handleToolsCall = async (request, options)=>{
         return forwarded.response;
     }
     try {
-        return resultResponse(id, redactSecrets(forwarded.result));
+        const redacted = redactSecrets(forwarded.result);
+        if (!modern) {
+            return resultResponse(id, redacted);
+        }
+        if (!isRecord(redacted) || redacted.content !== undefined && !Array.isArray(redacted.content)) {
+            return upstreamError(id);
+        }
+        return resultResponse(id, completeResult(options, {
+            ...redacted,
+            content: redacted.content ?? []
+        }));
     } catch  {
         return upstreamError(id);
     }
@@ -744,14 +844,17 @@ const handleMcpRequest = async (parsed, options)=>{
         return errorResponse(id, -32600, 'Invalid Request');
     }
     if (request.method === 'ping') {
-        return resultResponse(id, {});
+        return hasModernMeta(request) ? errorResponse(id, -32601, 'Method not found') : resultResponse(id, {});
     }
     if (request.method === 'initialize') {
-        if (!isRecord(request.params) || request.params.protocolVersion !== options.protocolVersion) {
+        if (hasModernMeta(request)) {
+            return errorResponse(id, -32601, 'Method not found');
+        }
+        if (!isRecord(request.params) || typeof request.params.protocolVersion !== 'string' || !legacyProtocolVersions.includes(request.params.protocolVersion)) {
             return errorResponse(id, -32602, 'Invalid params');
         }
         return resultResponse(id, {
-            protocolVersion: options.protocolVersion,
+            protocolVersion: request.params.protocolVersion,
             capabilities: {
                 tools: {
                     listChanged: false
@@ -762,6 +865,9 @@ const handleMcpRequest = async (parsed, options)=>{
                 version: options.serverVersion
             }
         });
+    }
+    if (request.method === 'server/discover') {
+        return handleDiscover(request, options);
     }
     if (request.method === 'tools/list') {
         return handleToolsList(request, options);

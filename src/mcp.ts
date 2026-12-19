@@ -28,9 +28,55 @@ type ForwardResult =
   | { ok: true; result: unknown }
   | { ok: false; response: JsonRpcErrorResponse };
 
+const protocolVersionKey = 'io.modelcontextprotocol/protocolVersion';
+const clientCapabilitiesKey = 'io.modelcontextprotocol/clientCapabilities';
+const serverInfoKey = 'io.modelcontextprotocol/serverInfo';
+const legacyProtocolVersions: readonly string[] = [
+  '2025-11-25',
+  '2025-06-18',
+  '2025-03-26',
+  '2024-11-05',
+  '2024-10-07',
+];
+
 const isRecord = (value: unknown): value is Record<string, unknown> => (
   typeof value === 'object' && value !== null && !Array.isArray(value)
 );
+
+const hasModernMeta = (request: JsonRpcRequest): boolean => (
+  isRecord(request.params) && Object.prototype.hasOwnProperty.call(request.params, '_meta')
+);
+
+const modernEnvelopeError = (
+  request: JsonRpcRequest,
+  options: McpOptions,
+): JsonRpcErrorResponse | null => {
+  const id = request.id ?? null;
+  if (!isRecord(request.params)) {
+    return errorResponse(id, -32602, 'Invalid params');
+  }
+  const meta = request.params._meta;
+  if (!isRecord(meta) || typeof meta[protocolVersionKey] !== 'string' || !isRecord(meta[clientCapabilitiesKey])) {
+    return errorResponse(id, -32602, 'Invalid params');
+  }
+  if (meta[protocolVersionKey] !== options.protocolVersion) {
+    return errorResponse(id, -32022, 'Unsupported protocol version');
+  }
+  return null;
+};
+
+const completeResult = (
+  options: McpOptions,
+  result: Record<string, unknown>,
+  cacheable = false,
+): Record<string, unknown> => ({
+  ...result,
+  resultType: 'complete',
+  ...(cacheable ? { ttlMs: 0, cacheScope: 'private' } : {}),
+  _meta: {
+    [serverInfoKey]: { name: 'colab_api', version: options.serverVersion },
+  },
+});
 
 const upstreamError = (id: JsonRpcId): JsonRpcErrorResponse => (
   errorResponse(id, -32603, 'Upstream request failed')
@@ -59,12 +105,44 @@ const forward = async (request: JsonRpcRequest, options: McpOptions): Promise<Fo
   return { ok: true, result: payload.result };
 };
 
-const handleToolsList = async (request: JsonRpcRequest, options: McpOptions): Promise<JsonRpcResponse> => {
+const handleDiscover = (request: JsonRpcRequest, options: McpOptions): JsonRpcResponse => {
   const id = request.id ?? null;
-  if (request.params !== undefined && (!isRecord(request.params) || Object.keys(request.params).length > 0)) {
+  if (!hasModernMeta(request)) {
     return errorResponse(id, -32602, 'Invalid params');
   }
-  const forwarded = await forward(request, options);
+  const envelopeError = modernEnvelopeError(request, options);
+  if (envelopeError !== null) {
+    return envelopeError;
+  }
+  if (!isRecord(request.params) || Object.keys(request.params).some(key => key !== '_meta')) {
+    return errorResponse(id, -32602, 'Invalid params');
+  }
+  return resultResponse(id, completeResult(options, {
+    supportedVersions: [...new Set([options.protocolVersion, ...legacyProtocolVersions])],
+    capabilities: { tools: { listChanged: false } },
+  }, true));
+};
+
+const handleToolsList = async (request: JsonRpcRequest, options: McpOptions): Promise<JsonRpcResponse> => {
+  const id = request.id ?? null;
+  const modern = hasModernMeta(request);
+  if (modern) {
+    const envelopeError = modernEnvelopeError(request, options);
+    if (envelopeError !== null) {
+      return envelopeError;
+    }
+  }
+  if (request.params !== undefined) {
+    if (!isRecord(request.params)) {
+      return errorResponse(id, -32602, 'Invalid params');
+    }
+    const keys = Object.keys(request.params);
+    if (modern ? keys.some(key => key !== '_meta') : keys.length > 0) {
+      return errorResponse(id, -32602, 'Invalid params');
+    }
+  }
+  const forwardRequest: JsonRpcRequest = modern ? { ...request, params: {} } : request;
+  const forwarded = await forward(forwardRequest, options);
   if (!forwarded.ok) {
     return forwarded.response;
   }
@@ -81,7 +159,8 @@ const handleToolsList = async (request: JsonRpcRequest, options: McpOptions): Pr
         tools.push(redactSecrets(tool));
       }
     }
-    return resultResponse(id, { tools });
+    const result = { tools };
+    return resultResponse(id, modern ? completeResult(options, result, true) : result);
   } catch {
     return upstreamError(id);
   }
@@ -89,6 +168,13 @@ const handleToolsList = async (request: JsonRpcRequest, options: McpOptions): Pr
 
 const handleToolsCall = async (request: JsonRpcRequest, options: McpOptions): Promise<JsonRpcResponse> => {
   const id = request.id ?? null;
+  const modern = hasModernMeta(request);
+  if (modern) {
+    const envelopeError = modernEnvelopeError(request, options);
+    if (envelopeError !== null) {
+      return envelopeError;
+    }
+  }
   if (!isRecord(request.params) || typeof request.params.name !== 'string') {
     return errorResponse(id, -32602, 'Invalid params');
   }
@@ -111,7 +197,17 @@ const handleToolsCall = async (request: JsonRpcRequest, options: McpOptions): Pr
     return forwarded.response;
   }
   try {
-    return resultResponse(id, redactSecrets(forwarded.result));
+    const redacted = redactSecrets(forwarded.result);
+    if (!modern) {
+      return resultResponse(id, redacted);
+    }
+    if (!isRecord(redacted) || (redacted.content !== undefined && !Array.isArray(redacted.content))) {
+      return upstreamError(id);
+    }
+    return resultResponse(id, completeResult(options, {
+      ...redacted,
+      content: redacted.content ?? [],
+    }));
   } catch {
     return upstreamError(id);
   }
@@ -130,17 +226,25 @@ export const handleMcpRequest = async (
     return errorResponse(id, -32600, 'Invalid Request');
   }
   if (request.method === 'ping') {
-    return resultResponse(id, {});
+    return hasModernMeta(request)
+      ? errorResponse(id, -32601, 'Method not found')
+      : resultResponse(id, {});
   }
   if (request.method === 'initialize') {
-    if (!isRecord(request.params) || request.params.protocolVersion !== options.protocolVersion) {
+    if (hasModernMeta(request)) {
+      return errorResponse(id, -32601, 'Method not found');
+    }
+    if (!isRecord(request.params) || typeof request.params.protocolVersion !== 'string' || !legacyProtocolVersions.includes(request.params.protocolVersion)) {
       return errorResponse(id, -32602, 'Invalid params');
     }
     return resultResponse(id, {
-      protocolVersion: options.protocolVersion,
+      protocolVersion: request.params.protocolVersion,
       capabilities: { tools: { listChanged: false } },
       serverInfo: { name: 'colab_api', version: options.serverVersion },
     });
+  }
+  if (request.method === 'server/discover') {
+    return handleDiscover(request, options);
   }
   if (request.method === 'tools/list') {
     return handleToolsList(request, options);

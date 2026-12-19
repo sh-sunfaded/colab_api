@@ -5,10 +5,12 @@
 - 2026-12-19: 方針は本人承認済み。当初のローカル実装と模擬上流試験を完了。
 - 2026-12-20: 既存Vercel URLとGitHubを調査し、repoが `LICENSE` だけのinitial commitで `/api/mcp` が404であることを確認。
 - 2026-12-20: 本人が再構築を選択。環境リセットで失われた以前のソースを、同じ信頼境界とpolicyを持つ実装として作り直した。
-- 最新のローカル結果: 93 tests、coverage line 96.92% / branch 94.14% / function 97.83%、mutation 26/26。
+- 最新のローカル結果: 99 tests、coverage line 96.59% / branch 93.21% / function 97.96%、mutation 26/26。
 - 実施済み: 再構築した38ファイルのGitHub `main`へのpush、全ファイルのblob SHA-1/サイズ一致検収、既存deploymentのReady/Production確認。
-- local実施済み: 配置不足でも未対応methodへ405を返す修正と、配置済みGETのOrigin検査・CORS・監査を維持する回帰test。
-- 未実施: 最新修正のpush/redeploy、Vercel Secrets、connector登録、実Google OAuth、実Colab実行、`tsc`。
+- 実施済み: Vercel Productionへの必須5変数の設定、未認証GET 405、未認証POST 401、実Google OAuth、認証済み `tools/list` HTTP 200とread-only 5工具の確認。
+- 切り分け済み: Vibe connectorのcredential拒否はtoken拒否ではなく、認証通過後のmodern `server/discover` とfallback `initialize` のprotocol errorが原因。
+- このcommitに含む: 配置不足でも未対応methodへ405を返す修正、modern/legacyの双方向MCP対応、modern tools requestのlegacy上流への変換。
+- 未実施: redeploy、deploy後のVibe connector再接続、実Colab runtime操作、`tsc`。
 - 対象: このVibeチャットからGoogle Colabのruntimeを、ProducerさんのPCを常時起動せずに利用する。
 - 実装方式: dependency-free TypeScript、Vercel、Google公式Colab MCPへの薄いproxy。
 
@@ -72,13 +74,15 @@ colab_apiは実行環境を持たない。PythonコードはGoogle公式MCPへ�
 
 - 入口: `POST /api/mcp`。root pageは持たない。
 - Vercel adapterはruntime初期化とrequest処理を分離する。配置不足でもGETなどの未対応methodは405、POST/OPTIONSはsecretなしの500を返す。配置成功時は全requestをHTTP entryへ通し、Origin検査、CORS、監査を維持する。
-- `initialize`、`notifications/initialized`、`ping`、`tools/list`、`tools/call` を扱う。
+- legacy clientには `initialize`、`notifications/initialized`、`ping`、`tools/list`、`tools/call` を扱う。支援するlegacy versionは `2024-10-07` から `2025-11-25` まで。
+- modern clientには `server/discover`、requestごとの `_meta`、`tools/list`、`tools/call` を扱う。resultには `resultType: "complete"`、server identity、必要なcache fieldを付ける。
+- modern tools requestからは `_meta` を除いてlegacy上流へ転送し、上流resultをmodern shapeへ変換する。Google側へVibeのrequest metadataをそのまま転送しない。
 - `tools/list` はGoogle側の公開仕様を取得し、allowlistで絞り込む。paginationは転送前に拒否する。
 - `tools/call` はpolicyで検証したnameとargumentsだけを新しいJSON-RPC requestへ詰めてGoogle側へ転送する。
 - JSONまたはSSE応答を正規化する。SSEではprogress notificationを分離し、要求idのterminal responseが1つだけの場合だけ返す。無関係なterminal responseは拒否する。
-- 未対応methodは `-32601`、不正JSONは `-32700`、不正requestは `-32600`、不正paramsは `-32602`、上流失敗はsanitizedした `-32603` を返す。
+- 未対応methodは `-32601`、不正JSONは `-32700`、不正requestは `-32600`、不正paramsは `-32602`、modernの未対応versionは `-32022`、上流失敗はsanitizedした `-32603` を返す。
 - batch、GET、DELETE、legacy SSE endpointはv0.1では拒否する。
-- Vibeが要求するprotocol versionとGoogle側のversion差は、互換性試験で確定する。実測前に出力を偽装しない。
+- modern HTTPのheader厳格検査とprotocol errorのHTTP status対応は、Vibe接続の実測で必要な範囲だけを追加する。
 
 ## 工具policy
 
@@ -140,10 +144,10 @@ push前には次を機械確認する。
 4. coverage 90%以上、mutation score 70%以上。
 5. 単一bundleのbuildとimport、default handlerのping。
 6. 本人が実装のpushを承認し、repoのファイル一覧を検収。
-7. 本人がredeployを承認し、未認証 `GET /api/mcp` が405になることを確認。
-8. Google公開 `tools/list` の実測。
-9. 本人が用意した秘密情報を使ったread-only authenticated smoke。
-10. 本人が明示承認したVibe connector登録。
+7. 本人がredeployを承認し、未認証 `GET /api/mcp` の405と未認証POSTの401を確認。
+8. Google公開 `tools/list` の実測。実施済みでHTTP 200、read-only 5工具を確認。
+9. 本人が用意した秘密情報を使ったread-only authenticated smoke。直接requestでは実施済み。
+10. Vibe connector登録。実施済みだがcredentialは未保存で、最新修正のdeploy後に再試行する。
 11. 本人が明示承認したCPUのcreate/execute/delete往復。
 12. CPU往復後にGPU allowlistを検討。
 
@@ -153,5 +157,6 @@ push前には次を機械確認する。
 - runtime file transferはv0.1では扱わない。
 - `notifications/cancelled` の完全な透過はv0.1では保証しない。
 - Google側のquota、eligible spec、容量制限はアカウントに依存する。
-- 実測前のprotocol互換性と認証成功を主張しない。
+- 最新のprotocol互換修正をdeployした後のVibe connector再接続は未実測。
+- modern HTTPのheader厳格検査とprotocol errorのHTTP status対応は完全ではない。
 - 再構築環境に `tsc` がないため、静的型検査は別環境で実行する。

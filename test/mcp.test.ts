@@ -31,13 +31,13 @@ const upstreamReturning = (payload: unknown, calls: { body: string; expectedId?:
 
 test('initialize returns capabilities and server info', async () => {
   const response = await handleMcpRequest(parsed('initialize', {
-    protocolVersion: '2026-07-28', capabilities: {}, clientInfo: { name: 'test' },
+    protocolVersion: '2025-11-25', capabilities: {}, clientInfo: { name: 'test' },
   }), options({ send: () => Promise.reject(new Error('unused')) }));
   assert.deepEqual(response, {
     jsonrpc: '2.0',
     id: 1,
     result: {
-      protocolVersion: '2026-07-28',
+      protocolVersion: '2025-11-25',
       capabilities: { tools: { listChanged: false } },
       serverInfo: { name: 'colab_api', version: '0.1.0' },
     },
@@ -45,7 +45,7 @@ test('initialize returns capabilities and server info', async () => {
 });
 
 test('initialize rejects missing or unsupported protocol version', async () => {
-  for (const params of [undefined, {}, { protocolVersion: '2025-06-18' }, null]) {
+  for (const params of [undefined, {}, { protocolVersion: '2026-07-28' }, { protocolVersion: '2020-01-01' }, null]) {
     const response = await handleMcpRequest(parsed('initialize', params), options({ send: () => Promise.reject(new Error('unused')) }));
     assert.equal(response?.error.code, -32602);
   }

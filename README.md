@@ -20,16 +20,17 @@ ProducerさんのPCをrunnerにしない。Colab CLI host、Neon、self-managed 
 ## 現在の状態
 
 - 2026-12-20にローカル実装を再構築した。環境リセットで失われた以前のソースの、byte単位の復元ではない。
-- 最新のローカル結果: 93 tests合格、coverageはline 96.92% / branch 94.14% / function 97.83%、mutationは26/26殺害。
+- 最新のローカル結果: 99 tests合格、coverageはline 96.59% / branch 93.21% / function 97.96%、mutationは26/26殺害。
 - Google公開MCP referenceの10工具と主要schemaをcontract testへ固定済み。
 - 各工具のtop-level/nested引数をallowlistで検査し、未知のfieldは上流へ転送する前に拒否する。
 - SSEのprogress notificationとterminal responseを分離し、要求したJSON-RPC idのresponseだけを返す。
 - 単一bundle `api/mcp.ts` のdeterministic build、import、default handlerのpingまでローカルで確認済み。
-- 再構築した38ファイルをGitHub `main`へpush済み。全ファイルのblob SHA-1とサイズがlocalと一致することを検収済みで、既存deploymentはReady/Productionを確認済み。
-- 配置不足でも未対応methodへ405を返す修正と、配置済みGETのOrigin検査・CORS・監査を維持する回帰testを追加済み。
-- **最新のGET 405修正はlocalだけであり、未push・未deploy。**
-- **実Google OAuth、実`tools/list`、実Colab runtimeでは未検証。**
-- 再構築環境に `tsc` がないため、型検査は未実行。Nodeのtype strippingとruntime testで確認している。
+- 実Google OAuthと認証済み `tools/list` をHTTP 200で確認済み。write無効時にread-only 5工具（`get_subscription`、`list_sessions`、`get_runtime`、`list_runtimes`、`list_runtime_specs`）が返る。
+- Vibe connectorのcredential拒否はBearer tokenではなくMCP protocol不一致が原因と切り分け済み。Vercel logsでは認証通過後の `server/discover` とfallback `initialize` が `jsonrpc_error` を返していた。
+- localでmodern `server/discover`、requestごとの `_meta`、`resultType`、cache field、server identity、legacy `initialize` の双方向対応を追加。modernのtools requestはlegacy上流へ変換する。
+- **このcommitにはprotocol互換修正とGET 405修正を含む。redeployとdeploy後のVibe再接続は未実施。**
+- **Vibe connectorは未認証のまま。Colab runtimeのcreate/session/execute/deleteは未実行。**
+- 再構築環境に `tsc` がないため、静的型検査は未実行。Nodeのtype strippingとruntime testで確認している。
 
 公開仕様: [Colab MCP reference](https://developers.google.com/colab/api/reference/mcp)、[execute_code](https://developers.google.com/colab/api/reference/mcp/tools_list/execute_code)。
 
@@ -37,18 +38,18 @@ ProducerさんのPCをrunnerにしない。Colab CLI host、Neon、self-managed 
 
 `https://colabapi.vercel.app/` のrootは、このproxyでは意図的にpageを持たないため404でよい。MCP endpointは `/api/mcp`。
 
-2026-12-20の当初調査では `/api/mcp` も404だったが、再構築した実装のpushとdeployで解消済み。その後の既存deploymentでは、環境変数が未設定の状態で未認証 `GET /api/mcp` が500を返すことを確認した。
+再構築した実装のpushとdeployで `/api/mcp` の404は解消済み。最新deploymentでは未認証 `GET /api/mcp` が405、未認証POSTが401を返すことを確認した。Vercel Productionには必須5変数が設定済みで、write関係のoptional変数は未設定なのでCPU-onlyかつwrite無効が既定になる。
 
-最新のlocal修正は、runtime初期化とrequest処理を分離する。配置不足でもGETなどの未対応methodは405、POST/OPTIONSはsecretなしの500を返す。配置成功時は従来通りHTTP entryへ通し、Origin検査、CORS、監査を維持する。
+認証済みの直接 `tools/list` はHTTP 200を返し、Google OAuthと上流Colab MCPまで疎通することを確認済み。これはVibe connectorの接続成功を意味しない。connector側はmodern MCPの `server/discover` とlegacy `initialize` で拒否されたため、localでprotocol互換修正を追加した。
 
-修正をpush/redeployした後は、Secrets未設定でも未認証 `GET /api/mcp` が405を返すことを最初の確認にする。POSTの500を解消するには、別ゲートでVercel Secretsを設定する。rootの404だけではdeploy成否を判断しない。
+修正をpush/redeployした後は、未認証 `GET /api/mcp` の405と未認証POSTの401を再確認し、既存connectorのcredentialを再試行する。rootの404だけではdeploy成否を判断しない。
 
 ## 要件
 
 - Node.js 22.23以降、23未満。Node標準のTypeScript type strippingを使う。
 - runtime packageへの依存なし。package installは不要。
 - Google Cloud projectでColab API/MCPとOAuthを設定済みであること。
-- Vercel projectとVibe Custom MCP Connectorは、本人の明示承認後に設定する。
+- Vercel projectとVibe Custom MCP Connectorは設定済み。変更は本人の明示承認後に行う。
 
 ## 設定
 
@@ -62,7 +63,7 @@ ProducerさんのPCをrunnerにしない。Colab CLI host、Neon、self-managed 
 | `GOOGLE_REFRESH_TOKEN` | 必須 | Colab scopeを付与したrefresh token |
 | `GOOGLE_PROJECT_ID` | 必須 | `x-goog-user-project` へ設定するproject |
 | `GOOGLE_MCP_URL` | `https://colaboratory.googleapis.com/mcp` | 上流MCP endpoint。credential/queryなしのHTTPSのみ |
-| `GOOGLE_MCP_PROTOCOL_VERSION` | `2026-07-28` | proxyがadvertiseするversion。実測前に互換性を偽装しない |
+| `GOOGLE_MCP_PROTOCOL_VERSION` | `2026-07-28` | proxyがmodern clientへadvertiseするversion |
 | `GOOGLE_MCP_TIMEOUT_MS` | `60000` | 上流待ち時間。1000〜600000 ms |
 | `COLAB_ENABLE_WRITE` | `false` | write工具を明示的に有効化 |
 | `COLAB_ALLOWED_VARIANTS` | `VARIANT_CPU` | runtime variant allowlist |
@@ -102,13 +103,12 @@ node scripts/mutation.mjs
 1. 本人が最新修正のpushを明示承認する。
 2. `LICENSE` だけでなく、`api/mcp.ts`、`src/`、`scripts/`、`test/`、設定documentがrepoにあることを確認する。
 3. 本人がredeployを明示承認する。
-4. 未認証の `GET /api/mcp` が405になることを確認する。rootの404は正常。
-5. 本人がVercel Secretsの設定を承認し、POSTの配置不足500を解消する。
-6. `https://<project>.vercel.app/api/mcp` をVibe Custom MCP Connectorへ登録する。
-7. `COLAB_API_TOKEN` をBearer tokenとして設定する。write関数は `Always allow` にしない。
-8. 最初はread-onlyで `list_runtime_specs` と `list_runtimes` を実測する。
-9. 本人が明示承認したCPU runtimeだけでcreate/session/execute/deleteを往復する。
-10. CPU往復後にGPU allowlistを別判断する。
+4. 未認証の `GET /api/mcp` が405、未認証POSTが401になることを確認する。rootの404は正常。
+5. 既存のVibe Custom MCP Connectorでcredentialを再試行する。secretの変更は別承認にする。
+6. 接続成功後、read-onlyのtools一覧と `list_runtime_specs`、`list_runtimes` だけを実測する。
+7. write関数は `Always allow` にしない。
+8. 本人が明示承認したCPU runtimeだけでcreate/session/execute/deleteを往復する。
+9. CPU往復後にGPU allowlistを別判断する。
 
 `execute_code` は `session` targetを基本とする。新規実行ごとに新しいUUIDの `executionId` を渡す。timeout後は同じ `session` と同じ `executionId` で同一callを再送し、再接続させる。上流は600秒でcallを切ってもcode自体は動き続けるため、Vercelの関数時間制限と `GOOGLE_MCP_TIMEOUT_MS` を実測する。
 
@@ -127,7 +127,8 @@ runtimeとsessionの削除は明示的な工具で行う。v0.1に自動janitor�
 
 ## 既知の制限
 
-- 実Google認証とVibe protocol互換性は未実測。
+- 最新のprotocol互換修正をdeployした後のVibe connector再接続は未実測。
+- modern HTTPのheader厳格検査と、全てのprotocol errorへのHTTP status対応は未実装。Vibe接続に必要な範囲だけを実測で確定する。
 - `tsc` による静的型検査は未実行。
 - `execute_code` は画像やplotを返さない。stdout、stderr、result、executionErrorなどはterminal `structuredContent` を保持する。
 - runtime file transferはv0.1では実装しない。
