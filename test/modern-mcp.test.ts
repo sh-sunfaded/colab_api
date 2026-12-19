@@ -62,6 +62,27 @@ test('server/discoverはmodern versionとserver identityを返す', async () => 
   });
 });
 
+test('server/discoverの診断はwrite設定だけで、失敗しても応答を変えない', async () => {
+  const lines: string[] = [];
+  const opts = {
+    ...options(unusedUpstream()),
+    policy: testPolicy({ writeEnabled: true }),
+    diagnostic: (line: string) => lines.push(line),
+  };
+  const response = await handleMcpRequest(parsed('server/discover', modernParams()), opts);
+  assert.equal(response?.result.resultType, 'complete');
+  assert.deepEqual(lines, ['diagnostic server/discover writeEnabled=true']);
+  assert.equal(JSON.stringify(response).includes('diagnostic'), false);
+
+  const throwing = {
+    ...options(unusedUpstream()),
+    diagnostic: () => { throw new Error('diagnostic-secret'); },
+  };
+  const survived = await handleMcpRequest(parsed('server/discover', modernParams()), throwing);
+  assert.equal(survived?.result.resultType, 'complete');
+  assert.equal(JSON.stringify(survived).includes('diagnostic-secret'), false);
+});
+
 test('server/discoverは不正なenvelopeと未対応versionを拒否する', async () => {
   const cases = [
     { params: undefined, code: -32602 },

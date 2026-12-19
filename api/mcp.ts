@@ -728,6 +728,9 @@ const handleDiscover = (request, options)=>{
     if (!isRecord(request.params) || Object.keys(request.params).some((key)=>key !== '_meta')) {
         return errorResponse(id, -32602, 'Invalid params');
     }
+    try {
+        options.diagnostic?.(`diagnostic server/discover writeEnabled=${options.policy.writeEnabled}`);
+    } catch  {}
     return resultResponse(id, completeResult(options, {
         supportedVersions: [
             ...new Set([
