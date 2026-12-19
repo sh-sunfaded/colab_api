@@ -6,7 +6,8 @@
 - 2026-12-20: 既存Vercel URLとGitHubを調査し、repoが `LICENSE` だけのinitial commitで `/api/mcp` が404であることを確認。
 - 2026-12-20: 本人が再構築を選択。環境リセットで失われた以前のソースを、同じ信頼境界とpolicyを持つ実装として作り直した。
 - 再構築後のローカル結果: 90 tests、coverage line 96.71% / branch 93.83% / function 97.75%、mutation 25/25。
-- 未実施: 再構築した実装のGitHub push、Vercel redeploy、connector登録、実Google OAuth、実Colab実行、`tsc`。
+- 実施済み: 再構築した38ファイルのGitHub `main`へのpushと、全ファイルのblob SHA-1/サイズ一致検収。
+- 未実施: Vercel redeploy、connector登録、実Google OAuth、実Colab実行、`tsc`。
 - 対象: このVibeチャットからGoogle Colabのruntimeを、ProducerさんのPCを常時起動せずに利用する。
 - 実装方式: dependency-free TypeScript、Vercel、Google公式Colab MCPへの薄いproxy。
 

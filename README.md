@@ -25,7 +25,7 @@ ProducerさんのPCをrunnerにしない。Colab CLI host、Neon、self-managed 
 - 各工具のtop-level/nested引数をallowlistで検査し、未知のfieldは上流へ転送する前に拒否する。
 - SSEのprogress notificationとterminal responseを分離し、要求したJSON-RPC idのresponseだけを返す。
 - 単一bundle `api/mcp.ts` のbuild、import、default handlerのpingまでローカルで確認済み。
-- **再構築した実装をGitHubへpushしていない。**
+- 再構築した38ファイルをGitHub `main`へpush済み。全ファイルのblob SHA-1とサイズがlocalと一致することを検収済み。
 - **この実装をVercelへdeployしていない。**
 - **実Google OAuth、実`tools/list`、実Colab runtimeでは未検証。**
 - 再構築環境に `tsc` がないため、型検査は未実行。Nodeのtype strippingとruntime testで確認している。
@@ -38,7 +38,7 @@ ProducerさんのPCをrunnerにしない。Colab CLI host、Neon、self-managed 
 
 ただし、2026-12-20の調査では `/api/mcp` も404だった。GitHub `main` に `LICENSE` しかないinitial commitだけが存在し、proxy本体がdeployされていなかったため。
 
-再構築した実装をpushしてredeployした後は、未認証の `GET /api/mcp` が404ではなく405を返すことを最初の確認にする。rootの404だけではdeploy成否を判断しない。
+再構築した実装のpushは完了済み。redeployした後は、未認証の `GET /api/mcp` が404ではなく405を返すことを最初の確認にする。rootの404だけではdeploy成否を判断しない。
 
 ## 要件
 

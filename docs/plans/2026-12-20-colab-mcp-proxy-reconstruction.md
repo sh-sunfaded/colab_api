@@ -62,9 +62,11 @@
 - Vercel SecretsとVibe connector登録も本人gate。
 - read-onlyの実Google `tools/list`、次に本人承認したCPU往復。GPUは別判断。
 
-## 現在の未実施
+## 現在の状態
 
-- 再構築した実装のGitHub push。
+- 実施済み: 再構築した38ファイルのGitHub `main`へのpushと、全ファイルのblob SHA-1/サイズ一致検収。
+
+## 現在の未実施
 - Vercel redeployとVercel Secrets。
 - Vibe Custom MCP Connector登録。
 - 実Google OAuth、実`tools/list`、実Colab実行。
