@@ -1113,6 +1113,25 @@ const bodyText = (body)=>{
     }
     return JSON.stringify(body) ?? '';
 };
+const isSupportedMethod = (method)=>method === 'POST' || method === 'OPTIONS';
+const methodNotAllowed = ()=>({
+        status: 405,
+        headers: {
+            'content-type': 'application/json; charset=utf-8',
+            'cache-control': 'no-store',
+            vary: 'origin',
+            allow: 'POST, OPTIONS'
+        },
+        body: '{"error":"Method Not Allowed"}'
+    });
+const internalServerError = ()=>({
+        status: 500,
+        headers: {
+            'content-type': 'application/json; charset=utf-8',
+            'cache-control': 'no-store'
+        },
+        body: '{"error":"Internal Server Error"}'
+    });
 const createVercelHandler = (options)=>{
     let cachedRuntime;
     const getRuntime = ()=>{
@@ -1128,22 +1147,23 @@ const createVercelHandler = (options)=>{
         return cachedRuntime;
     };
     return async (request, response)=>{
-        let result;
+        let result = internalServerError();
+        let runtime;
         try {
-            result = await getRuntime().handle({
-                method: request.method ?? '',
-                headers: request.headers,
-                body: bodyText(request.body)
-            });
+            runtime = getRuntime();
         } catch  {
-            result = {
-                status: 500,
-                headers: {
-                    'content-type': 'application/json; charset=utf-8',
-                    'cache-control': 'no-store'
-                },
-                body: '{"error":"Internal Server Error"}'
-            };
+            result = isSupportedMethod(request.method) ? internalServerError() : methodNotAllowed();
+        }
+        if (runtime !== undefined) {
+            try {
+                result = await runtime.handle({
+                    method: request.method ?? '',
+                    headers: request.headers,
+                    body: bodyText(request.body)
+                });
+            } catch  {
+                result = internalServerError();
+            }
         }
         for (const [name, value] of Object.entries(result.headers)){
             response.setHeader(name, value);

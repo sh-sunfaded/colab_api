@@ -20,25 +20,28 @@ ProducerさんのPCをrunnerにしない。Colab CLI host、Neon、self-managed 
 ## 現在の状態
 
 - 2026-12-20にローカル実装を再構築した。環境リセットで失われた以前のソースの、byte単位の復元ではない。
-- 再構築後のローカル結果: 91 tests合格、coverageはline 96.71% / branch 93.83% / function 97.75%、mutationは25/25殺害。
+- 最新のローカル結果: 93 tests合格、coverageはline 96.92% / branch 94.14% / function 97.83%、mutationは26/26殺害。
 - Google公開MCP referenceの10工具と主要schemaをcontract testへ固定済み。
 - 各工具のtop-level/nested引数をallowlistで検査し、未知のfieldは上流へ転送する前に拒否する。
 - SSEのprogress notificationとterminal responseを分離し、要求したJSON-RPC idのresponseだけを返す。
-- 単一bundle `api/mcp.ts` のbuild、import、default handlerのpingまでローカルで確認済み。
-- 再構築した38ファイルをGitHub `main`へpush済み。全ファイルのblob SHA-1とサイズがlocalと一致することを検収済み。
-- **この実装をVercelへdeployしていない。**
+- 単一bundle `api/mcp.ts` のdeterministic build、import、default handlerのpingまでローカルで確認済み。
+- 再構築した38ファイルをGitHub `main`へpush済み。全ファイルのblob SHA-1とサイズがlocalと一致することを検収済みで、既存deploymentはReady/Productionを確認済み。
+- 配置不足でも未対応methodへ405を返す修正と、配置済みGETのOrigin検査・CORS・監査を維持する回帰testを追加済み。
+- **最新のGET 405修正はlocalだけであり、未push・未deploy。**
 - **実Google OAuth、実`tools/list`、実Colab runtimeでは未検証。**
 - 再構築環境に `tsc` がないため、型検査は未実行。Nodeのtype strippingとruntime testで確認している。
 
 公開仕様: [Colab MCP reference](https://developers.google.com/colab/api/reference/mcp)、[execute_code](https://developers.google.com/colab/api/reference/mcp/tools_list/execute_code)。
 
-## 既存deployの404について
+## 既存deployの応答について
 
 `https://colabapi.vercel.app/` のrootは、このproxyでは意図的にpageを持たないため404でよい。MCP endpointは `/api/mcp`。
 
-ただし、2026-12-20の調査では `/api/mcp` も404だった。GitHub `main` に `LICENSE` しかないinitial commitだけが存在し、proxy本体がdeployされていなかったため。
+2026-12-20の当初調査では `/api/mcp` も404だったが、再構築した実装のpushとdeployで解消済み。その後の既存deploymentでは、環境変数が未設定の状態で未認証 `GET /api/mcp` が500を返すことを確認した。
 
-再構築した実装のpushは完了済み。redeployした後は、未認証の `GET /api/mcp` が404ではなく405を返すことを最初の確認にする。rootの404だけではdeploy成否を判断しない。
+最新のlocal修正は、runtime初期化とrequest処理を分離する。配置不足でもGETなどの未対応methodは405、POST/OPTIONSはsecretなしの500を返す。配置成功時は従来通りHTTP entryへ通し、Origin検査、CORS、監査を維持する。
+
+修正をpush/redeployした後は、Secrets未設定でも未認証 `GET /api/mcp` が405を返すことを最初の確認にする。POSTの500を解消するには、別ゲートでVercel Secretsを設定する。rootの404だけではdeploy成否を判断しない。
 
 ## 要件
 
@@ -96,15 +99,16 @@ node scripts/mutation.mjs
 
 ## Vibe接続と運用
 
-1. 本人が実装のpushを明示承認する。
+1. 本人が最新修正のpushを明示承認する。
 2. `LICENSE` だけでなく、`api/mcp.ts`、`src/`、`scripts/`、`test/`、設定documentがrepoにあることを確認する。
 3. 本人がredeployを明示承認する。
-4. Vercel Secretsを設定し、未認証の `GET /api/mcp` が405になることを確認する。
-5. `https://<project>.vercel.app/api/mcp` をVibe Custom MCP Connectorへ登録する。
-6. `COLAB_API_TOKEN` をBearer tokenとして設定する。write関数は `Always allow` にしない。
-7. 最初はread-onlyで `list_runtime_specs` と `list_runtimes` を実測する。
-8. 本人が明示承認したCPU runtimeだけでcreate/session/execute/deleteを往復する。
-9. CPU往復後にGPU allowlistを別判断する。
+4. 未認証の `GET /api/mcp` が405になることを確認する。rootの404は正常。
+5. 本人がVercel Secretsの設定を承認し、POSTの配置不足500を解消する。
+6. `https://<project>.vercel.app/api/mcp` をVibe Custom MCP Connectorへ登録する。
+7. `COLAB_API_TOKEN` をBearer tokenとして設定する。write関数は `Always allow` にしない。
+8. 最初はread-onlyで `list_runtime_specs` と `list_runtimes` を実測する。
+9. 本人が明示承認したCPU runtimeだけでcreate/session/execute/deleteを往復する。
+10. CPU往復後にGPU allowlistを別判断する。
 
 `execute_code` は `session` targetを基本とする。新規実行ごとに新しいUUIDの `executionId` を渡す。timeout後は同じ `session` と同じ `executionId` で同一callを再送し、再接続させる。上流は600秒でcallを切ってもcode自体は動き続けるため、Vercelの関数時間制限と `GOOGLE_MCP_TIMEOUT_MS` を実測する。
 

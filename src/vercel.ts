@@ -69,6 +69,27 @@ const bodyText = (body: unknown): string => {
   return JSON.stringify(body) ?? '';
 };
 
+const isSupportedMethod = (method: string | undefined): boolean => (
+  method === 'POST' || method === 'OPTIONS'
+);
+
+const methodNotAllowed = (): HttpResponse => ({
+  status: 405,
+  headers: {
+    'content-type': 'application/json; charset=utf-8',
+    'cache-control': 'no-store',
+    vary: 'origin',
+    allow: 'POST, OPTIONS',
+  },
+  body: '{"error":"Method Not Allowed"}',
+});
+
+const internalServerError = (): HttpResponse => ({
+  status: 500,
+  headers: { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store' },
+  body: '{"error":"Internal Server Error"}',
+});
+
 export const createVercelHandler = (
   options: VercelHandlerOptions,
 ): ((request: VercelRequest, response: VercelResponse) => Promise<void>) => {
@@ -87,19 +108,23 @@ export const createVercelHandler = (
   };
 
   return async (request: VercelRequest, response: VercelResponse): Promise<void> => {
-    let result: HttpResponse;
+    let result: HttpResponse = internalServerError();
+    let runtime: Runtime | undefined;
     try {
-      result = await getRuntime().handle({
-        method: request.method ?? '',
-        headers: request.headers,
-        body: bodyText(request.body),
-      });
+      runtime = getRuntime();
     } catch {
-      result = {
-        status: 500,
-        headers: { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store' },
-        body: '{"error":"Internal Server Error"}',
-      };
+      result = isSupportedMethod(request.method) ? internalServerError() : methodNotAllowed();
+    }
+    if (runtime !== undefined) {
+      try {
+        result = await runtime.handle({
+          method: request.method ?? '',
+          headers: request.headers,
+          body: bodyText(request.body),
+        });
+      } catch {
+        result = internalServerError();
+      }
     }
     for (const [name, value] of Object.entries(result.headers)) {
       response.setHeader(name, value);

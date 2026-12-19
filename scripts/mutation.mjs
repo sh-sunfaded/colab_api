@@ -31,6 +31,7 @@ const mutants = [
   { name: 'HTTP body limit inverted', file: 'entry.ts', find: 'if (encoder.encode(request.body).length > config.maxBodyBytes) {', replace: 'if (encoder.encode(request.body).length < config.maxBodyBytes) {' },
   { name: 'Origin check removed', file: 'entry.ts', find: 'if (originHeader.invalid || originHeader.values.length > 1 || (', replace: 'if (false || originHeader.values.length > 1 || (' },
   { name: 'Vercel parsed body dropped', file: 'vercel.ts', find: "return JSON.stringify(body) ?? '';", replace: "return '';" },
+  { name: 'Vercel missing-config method fallback removed', file: 'vercel.ts', find: 'result = isSupportedMethod(request.method) ? internalServerError() : methodNotAllowed();', replace: 'result = internalServerError();' },
 ];
 
 let killed = 0;

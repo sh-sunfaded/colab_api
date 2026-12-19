@@ -5,9 +5,10 @@
 - 2026-12-19: 方針は本人承認済み。当初のローカル実装と模擬上流試験を完了。
 - 2026-12-20: 既存Vercel URLとGitHubを調査し、repoが `LICENSE` だけのinitial commitで `/api/mcp` が404であることを確認。
 - 2026-12-20: 本人が再構築を選択。環境リセットで失われた以前のソースを、同じ信頼境界とpolicyを持つ実装として作り直した。
-- 再構築後のローカル結果: 91 tests、coverage line 96.71% / branch 93.83% / function 97.75%、mutation 25/25。
-- 実施済み: 再構築した38ファイルのGitHub `main`へのpushと、全ファイルのblob SHA-1/サイズ一致検収。
-- 未実施: Vercel redeploy、connector登録、実Google OAuth、実Colab実行、`tsc`。
+- 最新のローカル結果: 93 tests、coverage line 96.92% / branch 94.14% / function 97.83%、mutation 26/26。
+- 実施済み: 再構築した38ファイルのGitHub `main`へのpush、全ファイルのblob SHA-1/サイズ一致検収、既存deploymentのReady/Production確認。
+- local実施済み: 配置不足でも未対応methodへ405を返す修正と、配置済みGETのOrigin検査・CORS・監査を維持する回帰test。
+- 未実施: 最新修正のpush/redeploy、Vercel Secrets、connector登録、実Google OAuth、実Colab実行、`tsc`。
 - 対象: このVibeチャットからGoogle Colabのruntimeを、ProducerさんのPCを常時起動せずに利用する。
 - 実装方式: dependency-free TypeScript、Vercel、Google公式Colab MCPへの薄いproxy。
 
@@ -70,6 +71,7 @@ colab_apiは実行環境を持たない。PythonコードはGoogle公式MCPへ�
 ## MCP protocol
 
 - 入口: `POST /api/mcp`。root pageは持たない。
+- Vercel adapterはruntime初期化とrequest処理を分離する。配置不足でもGETなどの未対応methodは405、POST/OPTIONSはsecretなしの500を返す。配置成功時は全requestをHTTP entryへ通し、Origin検査、CORS、監査を維持する。
 - `initialize`、`notifications/initialized`、`ping`、`tools/list`、`tools/call` を扱う。
 - `tools/list` はGoogle側の公開仕様を取得し、allowlistで絞り込む。paginationは転送前に拒否する。
 - `tools/call` はpolicyで検証したnameとargumentsだけを新しいJSON-RPC requestへ詰めてGoogle側へ転送する。

@@ -44,6 +44,37 @@ test('配置不足はsecretなしの500を返す', async () => {
   assert.equal(state.body?.includes('GOOGLE_CLIENT_SECRET'), false);
 });
 
+test('配置不足でもGETは500ではなく405を返す', async () => {
+  const verify = createVercelHandler({ env: {}, fetchImpl: unusedFetch, randomUUID: () => 'id', audit: () => undefined });
+  const { response, state } = makeResponse();
+  await verify({ method: 'GET', headers: {}, body: '' }, response);
+  assert.equal(state.status, 405);
+  assert.equal(state.headers.allow, 'POST, OPTIONS');
+  assert.equal(state.body, '{"error":"Method Not Allowed"}');
+});
+
+test('配置済みのGETもOrigin検査と監査を経由する', async () => {
+  const lines: string[] = [];
+  const verify = createVercelHandler({
+    env: { ...baseEnv(), ALLOWED_ORIGINS: 'https://chat.example.com' },
+    fetchImpl: unusedFetch,
+    now: () => 100,
+    randomUUID: () => 'id',
+    audit: (line) => lines.push(line),
+  });
+
+  const denied = makeResponse();
+  await verify({ method: 'GET', headers: { origin: 'https://denied.example.com' } }, denied.response);
+  assert.equal(denied.state.status, 403);
+  assert.match(lines[0] ?? '', /^id GET - error 0 origin_denied$/);
+
+  const allowed = makeResponse();
+  await verify({ method: 'GET', headers: { origin: 'https://chat.example.com' } }, allowed.response);
+  assert.equal(allowed.state.status, 405);
+  assert.equal(allowed.state.headers['access-control-allow-origin'], 'https://chat.example.com');
+  assert.match(lines[1] ?? '', /^id GET - error 0 method_not_allowed$/);
+});
+
 test('native fetch adapterはtimeout signalとresponseを引き渡す', async () => {
   const controller = new AbortController();
   let receivedSignal: AbortSignal | undefined;

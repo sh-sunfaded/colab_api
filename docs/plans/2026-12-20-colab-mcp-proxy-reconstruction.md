@@ -69,13 +69,22 @@
 - GREEN: `package.json` から `build` scriptだけを削除。91 tests、coverage、mutation 25/25が緑。
 - Vercelではcommit済みの `api/mcp.ts` をfunctionとして使い、静的出力は作らない。実deploymentは修復のpush承認待ち。
 
+## Task 9: 配置不足時のGET 500を405へ修復
+
+- 既存deploymentはReady/Productionだが、Vercel環境変数が未設定で、未認証 `GET /api/mcp` が500だった。localの空配置でも同じresponseを再現。
+- RED: 配置不足のGETが405を返すtestを追加し、既存adapterの500で失敗することを確認。
+- GREEN: runtime初期化とrequest処理を分離。初期化失敗時はPOST/OPTIONSだけ500、GETなどの未対応methodは405にする。
+- 回帰test: 配置済みGETもHTTP entryへ通し、許可外Originの403、許可OriginのCORS、`origin_denied`/`method_not_allowed` の監査を維持することを確認。
+- 最新結果: 93 tests合格、coverage line 96.92% / branch 94.14% / function 97.83%、mutation 26/26殺害。deterministic buildとsecret/危険pattern scanも緑。
+- 最新修正のpushとredeployは未承認。
+
 ## 現在の状態
 
-- 実施済み: 再構築した38ファイルのGitHub `main`へのpushと、全ファイルのblob SHA-1/サイズ一致検収。
-- ローカル実施済み: Vercel静的build誤起動の修復と回帰test。修復のpushは未承認。
+- 実施済み: 再構築した38ファイルのGitHub `main`へのpushと、全ファイルのblob SHA-1/サイズ一致検収、既存deploymentのReady/Production確認。
+- ローカル実施済み: 配置不足時のGET 405修復と回帰test。この最新差分のpushは未承認。
 
 ## 現在の未実施
-- Vercel redeployとVercel Secrets。
+- 最新修正のpushとVercel redeploy、Vercel Secrets。
 - Vibe Custom MCP Connector登録。
 - 実Google OAuth、実`tools/list`、実Colab実行。
 - `tsc` による静的型検査。
