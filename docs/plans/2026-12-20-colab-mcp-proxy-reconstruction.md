@@ -50,7 +50,7 @@
 
 - 公式referenceの10工具と主要schemaをcontract testへ固定。
 - deterministic fuzz、深い構造、cycle、巨大header、上流例外を追加。
-- 結果: 90 tests合格、coverage line 96.71% / branch 93.83% / function 97.75%、mutation 25/25殺害。
+- 結果: 91 tests合格、coverage line 96.71% / branch 93.83% / function 97.75%、mutation 25/25殺害。
 - `tsc` は環境にないため未実行。これを型検査済みとは記録しない。
 
 ## Task 7: push前検収と手動gate
@@ -62,9 +62,17 @@
 - Vercel SecretsとVibe connector登録も本人gate。
 - read-onlyの実Google `tools/list`、次に本人承認したCPU往復。GPUは別判断。
 
+## Task 8: Vercel静的buildの誤起動を修復
+
+- 実deploymentのerror: `No Output Directory named "public" found after the Build completed`。proxyのbuild自体は成功していた。
+- RED: `build`、`vercel-build`、`now-build` scriptを禁じる回帰testを追加し、既存の `build` scriptで失敗することを確認。
+- GREEN: `package.json` から `build` scriptだけを削除。91 tests、coverage、mutation 25/25が緑。
+- Vercelではcommit済みの `api/mcp.ts` をfunctionとして使い、静的出力は作らない。実deploymentは修復のpush承認待ち。
+
 ## 現在の状態
 
 - 実施済み: 再構築した38ファイルのGitHub `main`へのpushと、全ファイルのblob SHA-1/サイズ一致検収。
+- ローカル実施済み: Vercel静的build誤起動の修復と回帰test。修復のpushは未承認。
 
 ## 現在の未実施
 - Vercel redeployとVercel Secrets。

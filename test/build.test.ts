@@ -12,6 +12,11 @@ const build = (): void => {
   execFileSync(process.execPath, ['scripts/build.mjs'], { cwd: root, stdio: 'pipe' });
 };
 
+test('Vercelの静的buildを起動するpackage scriptを持たない', () => {
+  const packageJson = readFileSync(new URL('../package.json', import.meta.url), 'utf8');
+  assert.doesNotMatch(packageJson, /"(?:build|vercel-build|now-build)"\s*:/);
+});
+
 test('単一bundleを生成し、相対importなしで読み込める', async () => {
   build();
   const first = readFileSync(bundlePath, 'utf8');

@@ -20,7 +20,7 @@ ProducerさんのPCをrunnerにしない。Colab CLI host、Neon、self-managed 
 ## 現在の状態
 
 - 2026-12-20にローカル実装を再構築した。環境リセットで失われた以前のソースの、byte単位の復元ではない。
-- 再構築後のローカル結果: 90 tests合格、coverageはline 96.71% / branch 93.83% / function 97.75%、mutationは25/25殺害。
+- 再構築後のローカル結果: 91 tests合格、coverageはline 96.71% / branch 93.83% / function 97.75%、mutationは25/25殺害。
 - Google公開MCP referenceの10工具と主要schemaをcontract testへ固定済み。
 - 各工具のtop-level/nested引数をallowlistで検査し、未知のfieldは上流へ転送する前に拒否する。
 - SSEのprogress notificationとterminal responseを分離し、要求したJSON-RPC idのresponseだけを返す。
@@ -83,7 +83,7 @@ node --experimental-test-coverage \
 node scripts/mutation.mjs
 ```
 
-`api/mcp.ts` は `src/` から生成する単一bundle。相対importの実行時解決に依存しない。sourceを変更したらbuildを再実行し、**`src/` と生成済み `api/mcp.ts` の両方をpushする**。
+`api/mcp.ts` は `src/` から生成する単一bundle。相対importの実行時解決に依存しない。sourceを変更したらbuildを再実行し、**`src/` と生成済み `api/mcp.ts` の両方をpushする**。Vercelでは生成済みのfunctionだけを使うため、静的出力 `public` を要求する `build`、`vercel-build`、`now-build` scriptは `package.json` に置かない。
 
 検査は次を含む。
 

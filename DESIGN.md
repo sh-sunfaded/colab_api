@@ -5,7 +5,7 @@
 - 2026-12-19: 方針は本人承認済み。当初のローカル実装と模擬上流試験を完了。
 - 2026-12-20: 既存Vercel URLとGitHubを調査し、repoが `LICENSE` だけのinitial commitで `/api/mcp` が404であることを確認。
 - 2026-12-20: 本人が再構築を選択。環境リセットで失われた以前のソースを、同じ信頼境界とpolicyを持つ実装として作り直した。
-- 再構築後のローカル結果: 90 tests、coverage line 96.71% / branch 93.83% / function 97.75%、mutation 25/25。
+- 再構築後のローカル結果: 91 tests、coverage line 96.71% / branch 93.83% / function 97.75%、mutation 25/25。
 - 実施済み: 再構築した38ファイルのGitHub `main`へのpushと、全ファイルのblob SHA-1/サイズ一致検収。
 - 未実施: Vercel redeploy、connector登録、実Google OAuth、実Colab実行、`tsc`。
 - 対象: このVibeチャットからGoogle Colabのruntimeを、ProducerさんのPCを常時起動せずに利用する。
@@ -119,7 +119,7 @@ write工具は環境変数で明示的に有効化する。未設定時はfail-c
 
 ## Buildとdeployの境界
 
-`scripts/build.mjs` はNode標準の `stripTypeScriptTypes` を使い、`src/` を相対importなしの単一bundle `api/mcp.ts` へ変換する。Vercelでは生成済みの `api/mcp.ts` をfunctionとして使う。
+`scripts/build.mjs` はNode標準の `stripTypeScriptTypes` を使い、`src/` を相対importなしの単一bundle `api/mcp.ts` へ変換する。Vercelでは生成済みの `api/mcp.ts` をfunctionとして使う。Vercelのzero-config静的buildを起動させないため、`package.json` に `build`、`vercel-build`、`now-build` scriptを持たない。
 
 push前には次を機械確認する。
 

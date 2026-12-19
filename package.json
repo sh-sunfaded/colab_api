@@ -7,7 +7,6 @@
     "node": ">=22.23 <23"
   },
   "scripts": {
-    "build": "node scripts/build.mjs",
     "test": "node --test test/*.test.ts",
     "test:coverage": "node --experimental-test-coverage --test-coverage-include='src/**' --test-coverage-lines=90 --test-coverage-branches=90 --test-coverage-functions=90 --test test/*.test.ts",
     "test:mutation": "node scripts/mutation.mjs"
