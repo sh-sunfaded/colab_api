@@ -96,6 +96,30 @@ test('write有効時のtools/listはwrite工具も返す', async () => {
   assert.deepEqual(response?.result, { tools: [{ name: 'execute_code' }, { name: 'list_runtimes' }] });
 });
 
+test('tools/listの診断ログはwrite設定と件数だけで、失敗しても応答を変えない', async () => {
+  const payload = {
+    jsonrpc: '2.0', id: 1,
+    result: { tools: [{ name: 'list_runtimes' }, { name: 'execute_code' }, { name: 'unknown' }] },
+  };
+  const lines: string[] = [];
+  const opts = {
+    ...options(upstreamReturning(payload, []), true),
+    diagnostic: (line: string) => lines.push(line),
+  };
+  const response = await handleMcpRequest(parsed('tools/list'), opts);
+  assert.equal(response?.result.tools.length, 2);
+  assert.deepEqual(lines, ['diagnostic tools/list writeEnabled=true upstreamCount=3 allowedCount=2']);
+  assert.equal(lines[0]?.includes('unknown'), false);
+
+  const throwing = {
+    ...options(upstreamReturning(payload, []), true),
+    diagnostic: () => { throw new Error('diagnostic-secret'); },
+  };
+  const survived = await handleMcpRequest(parsed('tools/list'), throwing);
+  assert.equal(survived?.result.tools.length, 2);
+  assert.equal(JSON.stringify(survived).includes('diagnostic-secret'), false);
+});
+
 test('tools/listのpaginationと不正な上流応答を拒否する', async () => {
   let calls = 0;
   const upstream = { send: () => { calls += 1; return Promise.resolve({ jsonrpc: '2.0', id: 1, result: { tools: [], nextCursor: 'next' } }); } };

@@ -131,6 +131,21 @@ test('不正JSONはJSON-RPC error、notificationは202を返す', async () => {
   assert.equal(empty.body, '');
 });
 
+test('tools/listの診断はwrite設定と件数だけで監査へ渡す', async () => {
+  const upstream = {
+    send: () => Promise.resolve({
+      jsonrpc: '2.0', id: 1,
+      result: { tools: [{ name: 'list_runtimes' }, { name: 'execute_code' }] },
+    }),
+  };
+  const { options, lines } = makeOptions(upstream, testConfig({ writeEnabled: true }));
+  const response = await handleHttpRequest(post({ jsonrpc: '2.0', id: 1, method: 'tools/list', params: {} }), options);
+  assert.equal(response.status, 200);
+  assert.equal(lines.includes('diagnostic tools/list writeEnabled=true upstreamCount=2 allowedCount=2'), true);
+  assert.equal(lines.some((line) => / tools\/list - success \d+ -$/.test(line)), true);
+  assert.equal(lines.join('\n').includes('execute_code'), false);
+});
+
 test('tools/callの監査は工具名だけでcodeを記録しない', async () => {
   const upstream = {
     send: () => Promise.resolve({ jsonrpc: '2.0', id: 1, result: { runtimes: [] } }),

@@ -176,6 +176,7 @@ const route = async (request: HttpRequest, options: EntryOptions): Promise<Route
       maxCodeBytes: config.maxCodeBytes,
     },
     upstream: options.upstream,
+    diagnostic: options.audit,
   });
   if (response === null) {
     return {

@@ -22,6 +22,7 @@ export type McpOptions = {
   serverVersion: string;
   policy: Policy;
   upstream: McpUpstream;
+  diagnostic?: (line: string) => void;
 };
 
 type ForwardResult =
@@ -158,6 +159,13 @@ const handleToolsList = async (request: JsonRpcRequest, options: McpOptions): Pr
       if (isToolNameAllowed(tool.name, options.policy.writeEnabled)) {
         tools.push(redactSecrets(tool));
       }
+    }
+    try {
+      options.diagnostic?.(
+        `diagnostic tools/list writeEnabled=${options.policy.writeEnabled} upstreamCount=${forwarded.result.tools.length} allowedCount=${tools.length}`,
+      );
+    } catch {
+      // Diagnostic logging must not change the MCP response.
     }
     const result = { tools };
     return resultResponse(id, modern ? completeResult(options, result, true) : result);

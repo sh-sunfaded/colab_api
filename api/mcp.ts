@@ -383,7 +383,8 @@ const route = async (request, options)=>{
             allowedVariants: config.allowedVariants,
             maxCodeBytes: config.maxCodeBytes
         },
-        upstream: options.upstream
+        upstream: options.upstream,
+        diagnostic: options.audit
     });
     if (response === null) {
         return {
@@ -780,6 +781,9 @@ const handleToolsList = async (request, options)=>{
                 tools.push(redactSecrets(tool));
             }
         }
+        try {
+            options.diagnostic?.(`diagnostic tools/list writeEnabled=${options.policy.writeEnabled} upstreamCount=${forwarded.result.tools.length} allowedCount=${tools.length}`);
+        } catch  {}
         const result = {
             tools
         };
