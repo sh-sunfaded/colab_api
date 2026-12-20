@@ -41,9 +41,10 @@ test('create_runtimeのUUIDとIDを検査する', () => {
   assert.equal(validateToolCall('create_runtime', { requestId: executionId }, enabled).ok, false);
 });
 
-test('create_sessionのparentとsessionIdを必須にする', () => {
+test('create_sessionはparentを必須にし、省略可能なsessionIdを検査する', () => {
   const enabled = testPolicy({ writeEnabled: true });
   assert.equal(validateToolCall('create_session', { parent: runtimeName, sessionId: 'session-1' }, enabled).ok, true);
+  assert.equal(validateToolCall('create_session', { parent: runtimeName }, enabled).ok, true);
   assert.equal(validateToolCall('create_session', { parent: runtimeName, sessionId: '../bad' }, enabled).ok, false);
   assert.equal(validateToolCall('create_session', { parent: '../bad', sessionId: 'session-1' }, enabled).ok, false);
   assert.equal(validateToolCall('create_session', { parent: runtimeName, sessionId: 'session-1', session: 1 }, enabled).ok, false);

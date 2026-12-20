@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { handleMcpRequest } from '../src/mcp.ts';
 import type { McpUpstream } from '../src/mcp.ts';
 import type { JsonRpcId, ParsedJsonRpc } from '../src/jsonrpc.ts';
-import { executionId, sessionName, testPolicy } from './helpers.ts';
+import { executionId, runtimeName, sessionName, testPolicy } from './helpers.ts';
 
 const parsed = (method: string, params?: unknown, id: JsonRpcId | undefined = 1, notification = false): ParsedJsonRpc => ({
   request: {
@@ -170,6 +170,20 @@ test('write有効時のexecute_codeは検証済み引数を転送する', async 
   const forwarded = JSON.parse(calls[0]?.body ?? '{}');
   assert.equal(forwarded.params.name, 'execute_code');
   assert.equal(forwarded.params.arguments.executionId, executionId);
+});
+
+test('create_sessionはsessionIdを省略してもparentだけを上流へ転送する', async () => {
+  const calls: { body: string; expectedId?: JsonRpcId }[] = [];
+  const payload = { jsonrpc: '2.0', id: 1, result: { name: sessionName } };
+  const response = await handleMcpRequest(parsed('tools/call', {
+    name: 'create_session', arguments: { parent: runtimeName },
+  }), options(upstreamReturning(payload, calls), true));
+  assert.deepEqual(response?.result, { name: sessionName });
+  const forwarded = JSON.parse(calls[0]?.body ?? '{}');
+  assert.deepEqual(forwarded.params, {
+    name: 'create_session', arguments: { parent: runtimeName },
+  });
+  assert.equal(Object.hasOwn(forwarded.params.arguments, 'sessionId'), false);
 });
 
 test('未知のnested引数と不正なparamsは上流へ転送しない', async () => {

@@ -19,7 +19,7 @@ test('公開schemaのread/request必須項目をpolicyが強制する', () => {
   assert.equal(validateToolCall('list_sessions', { parent: runtimeName }, enabled).ok, true);
   assert.equal(validateToolCall('list_sessions', {}, enabled).ok, false);
   assert.equal(validateToolCall('create_session', { parent: runtimeName, sessionId: 'session-1' }, enabled).ok, true);
-  assert.equal(validateToolCall('create_session', { parent: runtimeName }, enabled).ok, false);
+  assert.equal(validateToolCall('create_session', { parent: runtimeName }, enabled).ok, true);
   assert.equal(validateToolCall('delete_session', { name: sessionName }, enabled).ok, true);
   assert.equal(validateToolCall('delete_runtime', { name: runtimeName, allowMissing: false }, enabled).ok, true);
 });

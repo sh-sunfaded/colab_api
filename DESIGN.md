@@ -94,7 +94,7 @@ colab_apiは実行環境を持たない。PythonコードはGoogle公式MCPへ�
 | `list_sessions` | read許可 | `parent` のみ |
 | `get_subscription` | read許可 | 引数なし |
 | `create_runtime` | write、明示有効化 | CPUのみ。runtimeは `runtimeSpec` だけ、shapeはSTANDARD |
-| `create_session` | write、明示有効化 | `parent`、`sessionId`、任意の `session.name` |
+| `create_session` | write、明示有効化 | `parent`、任意の `sessionId`、任意の `session.name` |
 | `execute_code` | write、明示有効化 | UUIDの `executionId` 必須、コード長上限、targetは1つ |
 | `delete_session` | write、明示有効化 | `name` のみ |
 | `delete_runtime` | write、明示有効化 | `name` とbooleanの `allowMissing` のみ |

@@ -991,7 +991,7 @@ const validateCreateSession = (args)=>{
     if (!isRuntimeName(args.parent)) {
         return failure('create_session has an invalid parent');
     }
-    if (!isId(args.sessionId)) {
+    if (args.sessionId !== undefined && !isId(args.sessionId)) {
         return failure('create_session has an invalid sessionId');
     }
     if (args.session !== undefined && !isRecord(args.session)) {
