@@ -383,8 +383,7 @@ const route = async (request, options)=>{
             allowedVariants: config.allowedVariants,
             maxCodeBytes: config.maxCodeBytes
         },
-        upstream: options.upstream,
-        diagnostic: options.audit
+        upstream: options.upstream
     });
     if (response === null) {
         return {
@@ -728,9 +727,6 @@ const handleDiscover = (request, options)=>{
     if (!isRecord(request.params) || Object.keys(request.params).some((key)=>key !== '_meta')) {
         return errorResponse(id, -32602, 'Invalid params');
     }
-    try {
-        options.diagnostic?.(`diagnostic server/discover writeEnabled=${options.policy.writeEnabled}`);
-    } catch  {}
     return resultResponse(id, completeResult(options, {
         supportedVersions: [
             ...new Set([
@@ -784,9 +780,6 @@ const handleToolsList = async (request, options)=>{
                 tools.push(redactSecrets(tool));
             }
         }
-        try {
-            options.diagnostic?.(`diagnostic tools/list writeEnabled=${options.policy.writeEnabled} upstreamCount=${forwarded.result.tools.length} allowedCount=${tools.length}`);
-        } catch  {}
         const result = {
             tools
         };

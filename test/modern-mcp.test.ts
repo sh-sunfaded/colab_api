@@ -62,7 +62,7 @@ test('server/discoverはmodern versionとserver identityを返す', async () => 
   });
 });
 
-test('server/discoverの診断はwrite設定だけで、失敗しても応答を変えない', async () => {
+test('server/discoverはlegacyのdiagnostic callbackを呼ばない', async () => {
   const lines: string[] = [];
   const opts = {
     ...options(unusedUpstream()),
@@ -71,7 +71,7 @@ test('server/discoverの診断はwrite設定だけで、失敗しても応答を
   };
   const response = await handleMcpRequest(parsed('server/discover', modernParams()), opts);
   assert.equal(response?.result.resultType, 'complete');
-  assert.deepEqual(lines, ['diagnostic server/discover writeEnabled=true']);
+  assert.deepEqual(lines, []);
   assert.equal(JSON.stringify(response).includes('diagnostic'), false);
 
   const throwing = {

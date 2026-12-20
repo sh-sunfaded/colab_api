@@ -22,7 +22,6 @@ export type McpOptions = {
   serverVersion: string;
   policy: Policy;
   upstream: McpUpstream;
-  diagnostic?: (line: string) => void;
 };
 
 type ForwardResult =
@@ -118,11 +117,6 @@ const handleDiscover = (request: JsonRpcRequest, options: McpOptions): JsonRpcRe
   if (!isRecord(request.params) || Object.keys(request.params).some(key => key !== '_meta')) {
     return errorResponse(id, -32602, 'Invalid params');
   }
-  try {
-    options.diagnostic?.(`diagnostic server/discover writeEnabled=${options.policy.writeEnabled}`);
-  } catch {
-    // Diagnostic logging must not change the MCP response.
-  }
   return resultResponse(id, completeResult(options, {
     supportedVersions: [...new Set([options.protocolVersion, ...legacyProtocolVersions])],
     capabilities: { tools: { listChanged: false } },
@@ -164,13 +158,6 @@ const handleToolsList = async (request: JsonRpcRequest, options: McpOptions): Pr
       if (isToolNameAllowed(tool.name, options.policy.writeEnabled)) {
         tools.push(redactSecrets(tool));
       }
-    }
-    try {
-      options.diagnostic?.(
-        `diagnostic tools/list writeEnabled=${options.policy.writeEnabled} upstreamCount=${forwarded.result.tools.length} allowedCount=${tools.length}`,
-      );
-    } catch {
-      // Diagnostic logging must not change the MCP response.
     }
     const result = { tools };
     return resultResponse(id, modern ? completeResult(options, result, true) : result);

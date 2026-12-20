@@ -131,7 +131,7 @@ test('不正JSONはJSON-RPC error、notificationは202を返す', async () => {
   assert.equal(empty.body, '');
 });
 
-test('tools/listの診断はwrite設定と件数だけで監査へ渡す', async () => {
+test('tools/listの監査は通常の1行だけで、追加の診断ログを出さない', async () => {
   const upstream = {
     send: () => Promise.resolve({
       jsonrpc: '2.0', id: 1,
@@ -141,12 +141,13 @@ test('tools/listの診断はwrite設定と件数だけで監査へ渡す', async
   const { options, lines } = makeOptions(upstream, testConfig({ writeEnabled: true }));
   const response = await handleHttpRequest(post({ jsonrpc: '2.0', id: 1, method: 'tools/list', params: {} }), options);
   assert.equal(response.status, 200);
-  assert.equal(lines.includes('diagnostic tools/list writeEnabled=true upstreamCount=2 allowedCount=2'), true);
-  assert.equal(lines.some((line) => / tools\/list - success \d+ -$/.test(line)), true);
+  assert.equal(lines.length, 1);
+  assert.match(lines[0] ?? '', / tools\/list - success \d+ -$/);
+  assert.equal(lines[0]?.includes('diagnostic'), false);
   assert.equal(lines.join('\n').includes('execute_code'), false);
 });
 
-test('server/discoverの診断はwrite設定だけで監査へ渡す', async () => {
+test('server/discoverの監査も通常の1行だけで、追加の診断ログを出さない', async () => {
   const { options, lines } = makeOptions(undefined, testConfig({ writeEnabled: true }));
   const response = await handleHttpRequest(post({
     jsonrpc: '2.0', id: 1, method: 'server/discover',
@@ -158,8 +159,9 @@ test('server/discoverの診断はwrite設定だけで監査へ渡す', async () 
     },
   }), options);
   assert.equal(response.status, 200);
-  assert.equal(lines.includes('diagnostic server/discover writeEnabled=true'), true);
-  assert.equal(lines.some((line) => / server\/discover - success \d+ -$/.test(line)), true);
+  assert.equal(lines.length, 1);
+  assert.match(lines[0] ?? '', / server\/discover - success \d+ -$/);
+  assert.equal(lines[0]?.includes('diagnostic'), false);
   assert.equal(lines.join('\n').includes('inbound-test-token'), false);
 });
 
